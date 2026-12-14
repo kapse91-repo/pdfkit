@@ -1,0 +1,46 @@
+# Free 24x7 Backend Container for Hugging Face Spaces (Docker SDK, port 7860)
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app/backend \
+    PDFKIT_STORAGE_DIR=/tmp/pdfkit \
+    REDIS_URL=redis://127.0.0.1:6379/0 \
+    CELERY_BROKER_URL=redis://127.0.0.1:6379/0 \
+    CELERY_RESULT_BACKEND=redis://127.0.0.1:6379/0 \
+    CELERY_TASK_ALWAYS_EAGER=false \
+    PORT=7860
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    redis-server \
+    ghostscript \
+    poppler-utils \
+    qpdf \
+    tesseract-ocr \
+    tesseract-ocr-eng \
+    tesseract-ocr-hin \
+    libreoffice-writer \
+    libreoffice-calc \
+    libreoffice-impress \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 1000 appuser \
+    && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash appuser \
+    && mkdir -p /app/backend /tmp/pdfkit /tmp/redis \
+    && chown -R appuser:appuser /app /tmp/pdfkit /tmp/redis
+
+WORKDIR /app/backend
+
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+
+COPY --chown=appuser:appuser backend /app/backend
+RUN sed -i 's/\r$//' /app/backend/start_hf.sh && chmod +x /app/backend/start_hf.sh
+
+USER appuser
+
+EXPOSE 7860
+
+CMD ["/app/backend/start_hf.sh"]

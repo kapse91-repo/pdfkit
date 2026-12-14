@@ -1,0 +1,137 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      PDFKIT_STORAGE_DIR: /data/pdfkit
+      PDFKIT_MAX_FILE_SIZE_MB: ${PDFKIT_MAX_FILE_SIZE_MB:-25}
+      PDFKIT_MAX_FILES: ${PDFKIT_MAX_FILES:-20}
+      PDFKIT_RETENTION_MINUTES: ${PDFKIT_RETENTION_MINUTES:-30}
+      PDFKIT_CORS_ORIGINS: ${PDFKIT_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      PDFKIT_RATE_LIMIT_DEFAULT: ${PDFKIT_RATE_LIMIT_DEFAULT:-60/minute}
+      PDFKIT_RATE_LIMIT_RUN: ${PDFKIT_RATE_LIMIT_RUN:-20/minute}
+      PDFKIT_SUBPROCESS_TIMEOUT_SECONDS: ${PDFKIT_SUBPROCESS_TIMEOUT_SECONDS:-120}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      PDFKIT_AI_TIMEOUT_SECONDS: ${PDFKIT_AI_TIMEOUT_SECONDS:-60}
+      PDFKIT_SECRET_KEY: ${PDFKIT_SECRET_KEY:-}
+      PDFKIT_ALLOW_PASSWORD_REGISTER: ${PDFKIT_ALLOW_PASSWORD_REGISTER:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      PDFKIT_ALLOW_DEMO_PLAN_SWITCH: ${PDFKIT_ALLOW_DEMO_PLAN_SWITCH:-false}
+      PDFKIT_FREE_DAILY_RUNS: ${PDFKIT_FREE_DAILY_RUNS:-15}
+      PDFKIT_FREE_AI_DAILY_RUNS: ${PDFKIT_FREE_AI_DAILY_RUNS:-2}
+      PDFKIT_PRO_DAILY_RUNS: ${PDFKIT_PRO_DAILY_RUNS:-500}
+      PDFKIT_PRO_AI_DAILY_RUNS: ${PDFKIT_PRO_AI_DAILY_RUNS:-100}
+      PDFKIT_PRO_PRICE_INR_PAISE: ${PDFKIT_PRO_PRICE_INR_PAISE:-19900}
+      PDFKIT_PRO_PRICE_USD_CENTS: ${PDFKIT_PRO_PRICE_USD_CENTS:-500}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      CELERY_TASK_ALWAYS_EAGER: "false"
+    volumes:
+      - pdfkit_data:/data/pdfkit
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command:
+      [
+        "celery",
+        "-A",
+        "core.jobs.celery_app",
+        "worker",
+        "-B",
+        "-s",
+        "/tmp/celerybeat-schedule",
+        "--loglevel=info",
+        "--concurrency=2",
+      ]
+    environment:
+      PDFKIT_STORAGE_DIR: /data/pdfkit
+      PDFKIT_MAX_FILE_SIZE_MB: ${PDFKIT_MAX_FILE_SIZE_MB:-25}
+      PDFKIT_MAX_FILES: ${PDFKIT_MAX_FILES:-20}
+      PDFKIT_RETENTION_MINUTES: ${PDFKIT_RETENTION_MINUTES:-30}
+      PDFKIT_SUBPROCESS_TIMEOUT_SECONDS: ${PDFKIT_SUBPROCESS_TIMEOUT_SECONDS:-120}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      PDFKIT_AI_TIMEOUT_SECONDS: ${PDFKIT_AI_TIMEOUT_SECONDS:-60}
+      PDFKIT_SECRET_KEY: ${PDFKIT_SECRET_KEY:-}
+      PDFKIT_ALLOW_PASSWORD_REGISTER: ${PDFKIT_ALLOW_PASSWORD_REGISTER:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      PDFKIT_ALLOW_DEMO_PLAN_SWITCH: ${PDFKIT_ALLOW_DEMO_PLAN_SWITCH:-false}
+      PDFKIT_FREE_DAILY_RUNS: ${PDFKIT_FREE_DAILY_RUNS:-15}
+      PDFKIT_FREE_AI_DAILY_RUNS: ${PDFKIT_FREE_AI_DAILY_RUNS:-2}
+      PDFKIT_PRO_DAILY_RUNS: ${PDFKIT_PRO_DAILY_RUNS:-500}
+      PDFKIT_PRO_AI_DAILY_RUNS: ${PDFKIT_PRO_AI_DAILY_RUNS:-100}
+      PDFKIT_PRO_PRICE_INR_PAISE: ${PDFKIT_PRO_PRICE_INR_PAISE:-19900}
+      PDFKIT_PRO_PRICE_USD_CENTS: ${PDFKIT_PRO_PRICE_USD_CENTS:-500}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      CELERY_TASK_ALWAYS_EAGER: "false"
+    volumes:
+      - pdfkit_data:/data/pdfkit
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      INTERNAL_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pdfkit_data:
